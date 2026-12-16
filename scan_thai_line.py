@@ -3,33 +3,43 @@ import requests
 import numpy as np
 import pandas as pd
 import yfinance as yf
+from scipy.stats import norm
 from datetime import datetime
 from typing import Dict
 
 LINE_CHANNEL_TOKEN = os.environ["LINE_CHANNEL_TOKEN"]
 LINE_USER_ID = os.environ["LINE_USER_ID"]
 
-SET100_TICKERS = [
+# 1. รายชื่อหุ้น Spot & Single Stock Futures (SET100 + หุ้นสภาพคล่องสูงที่มี SSF)
+THAI_SPOT_SSF_TICKERS = [
     "AAV.BK", "ADVANC.BK", "AEONTS.BK", "AMATA.BK", "AOT.BK", "AP.BK", "AWC.BK",
-    "BAM.BK", "BANPU.BK", "BBL.BK", "BCH.BK", "BCP.BK", "BCPG.BK", "BDMS.BK",
-    "BEM.BK", "BGRIM.BK", "BH.BK", "BJC.BK", "BLA.BK", "BSRC.BK", "BTG.BK",
-    "BTS.BK", "CBG.BK", "CENTEL.BK", "CHG.BK", "CK.BK", "CKP.BK", "COM7.BK",
-    "CPALL.BK", "CPF.BK", "CPN.BK", "CRC.BK", "DELTA.BK", "DOHOME.BK", "EA.BK",
-    "EGCO.BK", "ERW.BK", "FORTH.BK", "GLOBAL.BK", "GPSC.BK", "GULF.BK", "GUNKUL.BK",
-    "HANA.BK", "HMPRO.BK", "IRPC.BK", "IVL.BK", "JMART.BK", "JMT.BK", "KBANK.BK",
-    "KCE.BK", "KKP.BK", "KTB.BK", "KTC.BK", "LH.BK", "MAJOR.BK", "MBK.BK",
-    "MEGA.BK", "MINT.BK", "MTC.BK", "OR.BK", "ORI.BK", "OSP.BK", "PLANB.BK",
-    "PRM.BK", "PSL.BK", "PTG.BK", "PTT.BK", "PTTEP.BK", "PTTGC.BK", "QH.BK",
-    "RATCH.BK", "RBF.BK", "RCL.BK", "SABINA.BK", "SAWAD.BK", "SCB.BK", "SCC.BK",
-    "SCGP.BK", "SINGER.BK", "SIRI.BK", "SJWD.BK", "SPALI.BK", "SPRC.BK", "STA.BK",
-    "STGT.BK", "TASCO.BK", "TCAP.BK", "THANI.BK", "TIDLOR.BK", "TIPH.BK", "TISCO.BK",
-    "TOP.BK", "TQM.BK", "TRUE.BK", "TTB.BK", "TU.BK", "VGI.BK", "WHA.BK"
+    "BA.BK", "BAM.BK", "BANPU.BK", "BBL.BK", "BCH.BK", "BCP.BK", "BCPG.BK",
+    "BDMS.BK", "BEAUTY.BK", "BEC.BK", "BEM.BK", "BGRIM.BK", "BH.BK", "BJC.BK",
+    "BLA.BK", "BLAND.BK", "BSRC.BK", "BTG.BK", "BTS.BK", "CBG.BK", "CENTEL.BK",
+    "CHG.BK", "CK.BK", "CKP.BK", "COM7.BK", "CPALL.BK", "CPF.BK", "CPN.BK",
+    "CRC.BK", "DELTA.BK", "DOHOME.BK", "EA.BK", "EGCO.BK", "EPG.BK", "ERW.BK",
+    "FORTH.BK", "GLOBAL.BK", "GPSC.BK", "GULF.BK", "GUNKUL.BK", "HANA.BK",
+    "HMPRO.BK", "ICHI.BK", "IRPC.BK", "ITD.BK", "IVL.BK", "JAS.BK", "JMART.BK",
+    "JMT.BK", "KBANK.BK", "KCE.BK", "KKP.BK", "KTB.BK", "KTC.BK", "LH.BK",
+    "LPN.BK", "MAJOR.BK", "MBK.BK", "MEGA.BK", "MINT.BK", "MTC.BK", "OR.BK",
+    "ORI.BK", "OSP.BK", "PLANB.BK", "PRM.BK", "PSH.BK", "PSL.BK", "PTG.BK",
+    "PTT.BK", "PTTEP.BK", "PTTGC.BK", "QH.BK", "RATCH.BK", "RBF.BK", "RCL.BK",
+    "RS.BK", "S.BK", "SABINA.BK", "SAWAD.BK", "SCB.BK", "SCC.BK", "SCGP.BK",
+    "SGP.BK", "SINGER.BK", "SIRI.BK", "SJWD.BK", "SPALI.BK", "SPRC.BK", "STA.BK",
+    "STGT.BK", "SUPER.BK", "TASCO.BK", "TCAP.BK", "THANI.BK", "THCOM.BK",
+    "TIDLOR.BK", "TIPH.BK", "TISCO.BK", "TKN.BK", "TOP.BK", "TPIPL.BK",
+    "TPIPP.BK", "TQM.BK", "TRUE.BK", "TTA.BK", "TTB.BK", "TTW.BK", "TU.BK",
+    "TVO.BK", "UNIQ.BK", "VGI.BK", "WHA.BK", "WHAUP.BK"
 ]
 
-TFEX_PROXIES = {
-    "TDEX.BK": "SET50 ETF / S50 Futures",
-    "GC=F":    "Gold Online (GO)",
-    "THB=X":   "USD/THB Futures"
+# 2. สินค้าอ้างอิงตลาด TFEX Futures & Options ทุกหมวดหลัก
+TFEX_FUTURES_PROXIES = {
+    "TDEX.BK":  "SET50 Futures (S50)",
+    "GC=F":     "Gold Online Futures (GO)",
+    "SI=F":     "Silver Online Futures (SVF)",
+    "THB=X":    "USD/THB Futures (USD)",
+    "EURUSD=X": "EUR/USD Futures",
+    "JPY=X":    "USD/JPY Futures"
 }
 
 def send_line_push(msg: str) -> None:
@@ -38,17 +48,18 @@ def send_line_push(msg: str) -> None:
         "Content-Type": "application/json",
         "Authorization": f"Bearer {LINE_CHANNEL_TOKEN}"
     }
-    payload = {
-        "to": LINE_USER_ID,
-        "messages": [{"type": "text", "text": msg[:4900]}]
-    }
-    res = requests.post(url, headers=headers, json=payload, timeout=15)
-    print(f"LINE API Status: {res.status_code} | Response: {res.text}")
+    # แบ่งส่งหากข้อความยาวเกินลิมิต 4,900 ตัวอักษรของ LINE
+    chunks = [msg[i:i+4800] for i in range(0, len(msg), 4800)]
+    for chunk in chunks[:2]:
+        payload = {"to": LINE_USER_ID, "messages": [{"type": "text", "text": chunk}]}
+        res = requests.post(url, headers=headers, json=payload, timeout=15)
+        print(f"LINE API Status: {res.status_code}")
 
 def calc_cdc_metrics(df: pd.DataFrame) -> Dict[str, float]:
     open_p, high, low, close = df["Open"], df["High"], df["Low"], df["Close"]
     ap = (high + low + close) / 3.0
 
+    # Adaptive KAMA (10, 2, 30) & Signal (9)
     change = (ap - ap.shift(10)).abs()
     vol_sum = ap.diff().abs().rolling(10).sum()
     er = (change / vol_sum.replace(0, np.nan)).fillna(0.0)
@@ -64,6 +75,7 @@ def calc_cdc_metrics(df: pd.DataFrame) -> Dict[str, float]:
     kama_sig = kama_s.ewm(span=9, adjust=False).mean()
     ema200 = close.ewm(span=200, adjust=False).mean()
 
+    # Wilder ADX (14) & ATR (14)
     tr = pd.concat([high - low, (high - close.shift(1)).abs(), (low - close.shift(1)).abs()], axis=1).max(axis=1)
     atr14 = tr.ewm(alpha=1/14, adjust=False).mean()
 
@@ -76,6 +88,7 @@ def calc_cdc_metrics(df: pd.DataFrame) -> Dict[str, float]:
     dx = 100 * (plus_di - minus_di).abs() / (plus_di + minus_di).replace(0, np.nan)
     adx = dx.ewm(alpha=1/14, adjust=False).mean().fillna(0.0)
 
+    # Yang-Zhang OHLC Volatility (20-day)
     yz_n = 20
     log_oc = np.log(open_p / close.shift(1))
     log_co = np.log(close / open_p)
@@ -105,15 +118,16 @@ def calc_cdc_metrics(df: pd.DataFrame) -> Dict[str, float]:
         "new_sell": red_now and (not red_prev),
     }
 
-def run_line_report(account_size: float = 350000.0):
-    all_tickers = list(TFEX_PROXIES.keys()) + SET100_TICKERS
+def run_full_market_report(account_size: float = 350000.0):
+    all_tickers = list(TFEX_FUTURES_PROXIES.keys()) + THAI_SPOT_SSF_TICKERS
     raw_data = yf.download(all_tickers, period="18mo", interval="1d", group_by="ticker", progress=False, auto_adjust=True)
 
     today = datetime.now().strftime("%Y-%m-%d")
-    lines = [f"📊 รายงานสแกนตลาดไทย & TFEX ({today})\n"]
-    lines.append("1. ตลาด TFEX (Futures & Options):")
+    lines = [f"📊 รายงานซื้อขาย SPOT & FUTURES ตลาดไทย ({today})\n"]
 
-    for sym, label in TFEX_PROXIES.items():
+    # --- SECTION 1: TFEX FUTURES & OPTIONS ---
+    lines.append("1️⃣ ตลาด TFEX FUTURES & OPTIONS:")
+    for sym, label in TFEX_FUTURES_PROXIES.items():
         try:
             df = raw_data[sym].dropna()
             m = calc_cdc_metrics(df)
@@ -130,9 +144,10 @@ def run_line_report(account_size: float = 350000.0):
             elif m["red_now"] and (not is_bull) and m["adx"] >= 18.0:
                 act = "📉 HOLD SHORT"
             else:
-                act = "⚪ FLAT / OPTIONS YIELD"
+                act = "⚪ FLAT / รอจังหวะ"
 
-            lines.append(f"• {label}: {m['close']:,.2f} | ADX {m['adx']:.1f} | {act} (SL {sl_price:,.2f})")
+            dec = 4 if sym == "EURUSD=X" else 2
+            lines.append(f"• {label}: {m['close']:,.{dec}f} | {act} | SL {sl_price:,.{dec}f}")
 
             if sym == "TDEX.BK":
                 s50_est = m["close"] * 100.0
@@ -144,9 +159,10 @@ def run_line_report(account_size: float = 350000.0):
         except Exception:
             continue
 
-    lines.append("\n2. หุ้น SET100 & SSF (สัญญาณใหม่วันนี้):")
-    stock_hits = []
-    for ticker in SET100_TICKERS:
+    # --- SECTION 2: THAI SPOT & SINGLE STOCK FUTURES ---
+    buy_signals = []
+    sell_signals = []
+    for ticker in THAI_SPOT_SSF_TICKERS:
         try:
             df = raw_data[ticker].dropna()
             if len(df) < 210:
@@ -155,25 +171,29 @@ def run_line_report(account_size: float = 350000.0):
             sl_dist = m["atr"] * 3.0
             vol_scale = np.clip(0.25 / m["yz_vol"], 0.40, 1.25)
             shares = int(np.floor(((account_size * 0.01 * vol_scale) / sl_dist) / 100.0) * 100)
+            ssf_contracts = max(1, round(shares / 1000))
             name = ticker.replace(".BK", "")
 
             if m["new_buy"] and (m["close"] > m["ema200"]) and (m["adx"] >= 18.0):
-                stock_hits.append(
-                    f"🟢 {name} (BUY) @ {m['close']:.2f} | SL {m['close']-sl_dist:.2f} | TP {m['close']+sl_dist*3:.2f} | {shares:,} หุ้น"
+                buy_signals.append(
+                    f"🟢 {name} @ {m['close']:.2f} | SL {m['close']-sl_dist:.2f} | TP {m['close']+sl_dist*3:.2f}\n"
+                    f"   └ Spot: {shares:,} หุ้น | Long SSF: {ssf_contracts} สัญญา"
                 )
             elif m["new_sell"] and (m["close"] < m["ema200"]) and (m["adx"] >= 18.0):
-                stock_hits.append(
-                    f"🔴 {name} (SELL/SSF) @ {m['close']:.2f} | SL {m['close']+sl_dist:.2f} | TP {m['close']-sl_dist*3:.2f} | {shares:,} หุ้น"
+                sell_signals.append(
+                    f"🔴 {name} @ {m['close']:.2f} | SL {m['close']+sl_dist:.2f} | TP {m['close']-sl_dist*3:.2f}\n"
+                    f"   └ Short SSF: {ssf_contracts} สัญญา (SBL {shares:,} หุ้น)"
                 )
         except Exception:
             continue
 
-    if not stock_hits:
-        lines.append("⚪ วันนี้ไม่มีหุ้นตัวใดเกิดสัญญาณกลับตัวใหม่")
-    else:
-        lines.extend(stock_hits)
+    lines.append("\n2️⃣ สัญญาณซื้อ (SPOT BUY / LONG SSF):")
+    lines.extend(buy_signals if buy_signals else ["⚪ วันนี้ไม่มีสัญญาณซื้อใหม่"])
+
+    lines.append("\n3️⃣ สัญญาณขาย (SHORT SSF / SBL):")
+    lines.extend(sell_signals if sell_signals else ["⚪ วันนี้ไม่มีสัญญาณขายใหม่"])
 
     send_line_push("\n".join(lines))
 
 if __name__ == "__main__":
-    run_line_report(account_size=350000.0)
+    run_full_market_report(account_size=350000.0)
