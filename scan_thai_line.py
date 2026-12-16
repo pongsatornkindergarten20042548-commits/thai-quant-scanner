@@ -32,16 +32,15 @@ THAI_SPOT_SSF_TICKERS = [
 ]
 
 TFEX_FUTURES_PROXIES = {
-    "TDEX.BK":  "SET50 Futures (S50)",
-    "GC=F":     "Gold Online (GO)",
-    "SI=F":     "Silver Online (SVF)",
-    "THB=X":    "USD/THB Futures (USD)",
-    "EURUSD=X": "EUR/USD Futures",
-    "JPY=X":    "USD/JPY Futures"
+    "TDEX.BK":  "S50 (TDEX)",
+    "GC=F":     "Gold Online",
+    "SI=F":     "Silver Online",
+    "THB=X":    "USD/THB",
+    "EURUSD=X": "EUR/USD",
+    "JPY=X":    "USD/JPY"
 }
 
 def bs_option_metrics(S: float, K: float, T: float, r: float, sigma: float, opt_type: str = "put") -> Tuple[float, float]:
-    """คำนวณ Black-Scholes Fair Value และ Delta"""
     if T <= 0 or sigma <= 0 or S <= 0 or K <= 0:
         return 0.0, 0.0
     d1 = (np.log(S / K) + (r + 0.5 * sigma ** 2) * T) / (sigma * np.sqrt(T))
@@ -115,7 +114,7 @@ def calc_cdc_metrics(df: pd.DataFrame) -> Dict[str, float]:
 
 def build_bubble(title: str, badge_color: str, items: List[Dict[str, str]]) -> Dict:
     rows = []
-    for idx, it in enumerate(items[:12]):
+    for idx, it in enumerate(items[:10]):
         row_box = {
             "type": "box",
             "layout": "vertical",
@@ -140,7 +139,7 @@ def build_bubble(title: str, badge_color: str, items: List[Dict[str, str]]) -> D
             ]
         }
         rows.append(row_box)
-        if idx < len(items[:12]) - 1:
+        if idx < len(items[:10]) - 1:
             rows.append({"type": "separator", "margin": "md", "color": "#E5E7EB"})
 
     return {
@@ -197,8 +196,8 @@ def run_desk_report(account_size: float = 350000.0):
 
     today = datetime.now().strftime("%Y-%m-%d")
     tfex_items: List[Dict[str, str]] = []
-    buy_items: List[Dict[str, str]] = []
-    sell_items: List[Dict[str, str]] = []
+    buy_candidates = []
+    sell_candidates = []
     plain_lines = [f"📊 รายงานตลาดไทย SPOT & TFEX ({today})\n", "1. TFEX Futures & Options:"]
 
     for sym, label in TFEX_FUTURES_PROXIES.items():
@@ -207,18 +206,18 @@ def run_desk_report(account_size: float = 350000.0):
             m = calc_cdc_metrics(df)
             is_bull = m["close"] > m["ema200"]
             sl_dist = m["atr"] * 3.0
-            sl_price = m["close"] - sl_dist if is_bull else m["close"] + sl_dist
+            sl_price = max(0.01, m["close"] - sl_dist) if is_bull else (m["close"] + sl_dist)
 
             if m["new_buy"] and is_bull and m["adx"] >= 18.0:
                 act = "🟢 NEW LONG"
             elif m["new_sell"] and (not is_bull) and m["adx"] >= 18.0:
                 act = "🔴 NEW SHORT"
             elif m["green_now"] and is_bull and m["adx"] >= 18.0:
-                act = "📈 HOLD LONG"
+                act = "📈 LONG"
             elif m["red_now"] and (not is_bull) and m["adx"] >= 18.0:
-                act = "📉 HOLD SHORT"
+                act = "📉 SHORT"
             else:
-                act = "⚪ FLAT / OPTIONS YIELD"
+                act = "⚪ FLAT"
 
             dec = 4 if sym == "EURUSD=X" else 2
             main_txt = f"{label}: {m['close']:,.{dec}f} | {act}"
@@ -237,7 +236,7 @@ def run_desk_report(account_size: float = 350000.0):
                     strike = round((S50 + sd1) / 25.0) * 25.0
                     fair_val, delta = bs_option_metrics(S50, strike, T, r, m["yz_vol"], "call")
                     opt_label = f"Short Call K={strike:.0f}"
-                sub_txt += f"\nS50 Opt (~{S50:.0f}): {opt_label} | FV {fair_val:.1f} pt | Δ {delta:.2f}"
+                sub_txt += f"\nS50 Opt (~{S50:.0f}): {opt_label} | FV {fair_val:.1f} | Δ {delta:.2f}"
 
             tfex_items.append({"main": main_txt, "sub": sub_txt})
             plain_lines.append(f"• {main_txt} ({sub_txt.replace(chr(10), ' / ')})")
@@ -250,39 +249,56 @@ def run_desk_report(account_size: float = 350000.0):
             if len(df) < 210:
                 continue
             m = calc_cdc_metrics(df)
+            if m["close"] < 0.50 or m["atr"] <= 0:
+                continue
+
             sl_dist = m["atr"] * 3.0
             vol_scale = np.clip(0.25 / m["yz_vol"], 0.40, 1.25)
             shares = int(np.floor(((account_size * 0.01 * vol_scale) / sl_dist) / 100.0) * 100)
+            if shares < 100:
+                continue
             ssf_contracts = max(1, round(shares / 1000))
             name = ticker.replace(".BK", "")
 
             if m["new_buy"] and (m["close"] > m["ema200"]) and (m["adx"] >= 18.0):
+                sl_price = max(0.01, m["close"] - sl_dist)
                 tp_price = m["close"] + sl_dist * 3.0
-                sl_price = m["close"] - sl_dist
-                buy_items.append({
+                buy_candidates.append({
+                    "adx": m["adx"],
                     "main": f"🟢 {name} @ {m['close']:.2f} | SL {sl_price:.2f} | TP {tp_price:.2f}",
-                    "sub": f"Spot {shares:,} หุ้น | Long SSF {ssf_contracts} สัญญา | ADX {m['adx']:.1f}"
+                    "sub": f"Spot {shares:,} หุ้น | SSF {ssf_contracts} สัญญา | ADX {m['adx']:.1f}",
+                    "plain": f"🟢 BUY {name} @ {m['close']:.2f} | SL {sl_price:.2f} | TP {tp_price:.2f} | {shares:,} หุ้น / SSF {ssf_contracts}"
                 })
-                plain_lines.append(f"🟢 BUY {name} @ {m['close']:.2f} | SL {sl_price:.2f} | TP {tp_price:.2f} | {shares:,} หุ้น / SSF {ssf_contracts}")
 
             elif m["new_sell"] and (m["close"] < m["ema200"]) and (m["adx"] >= 18.0):
-                tp_price = m["close"] - sl_dist * 3.0
                 sl_price = m["close"] + sl_dist
-                sell_items.append({
+                tp_price = max(0.01, m["close"] - sl_dist * 3.0)
+                sell_candidates.append({
+                    "adx": m["adx"],
                     "main": f"🔴 {name} @ {m['close']:.2f} | SL {sl_price:.2f} | TP {tp_price:.2f}",
-                    "sub": f"Short SSF {ssf_contracts} สัญญา | SBL {shares:,} หุ้น | ADX {m['adx']:.1f}"
+                    "sub": f"SSF {ssf_contracts} สัญญา | SBL {shares:,} หุ้น | ADX {m['adx']:.1f}",
+                    "plain": f"🔴 SELL {name} @ {m['close']:.2f} | SL {sl_price:.2f} | TP {tp_price:.2f} | SSF {ssf_contracts} / SBL {shares:,}"
                 })
-                plain_lines.append(f"🔴 SELL {name} @ {m['close']:.2f} | SL {sl_price:.2f} | TP {tp_price:.2f} | SSF {ssf_contracts} / SBL {shares:,}")
         except Exception:
             continue
 
+    buy_candidates.sort(key=lambda x: x["adx"], reverse=True)
+    sell_candidates.sort(key=lambda x: x["adx"], reverse=True)
+
+    buy_items = [{"main": x["main"], "sub": x["sub"]} for x in buy_candidates]
+    sell_items = [{"main": x["main"], "sub": x["sub"]} for x in sell_candidates]
+
     if not buy_items:
-        buy_items.append({"main": "⚪ ไม่มีสัญญาณซื้อใหม่วันนี้", "sub": "รอจังหวะ KAMA + EMA200 + ADX >= 18"})
+        buy_items.append({"main": "⚪ ไม่มีสัญญาณซื้อใหม่วันนี้", "sub": "รอ KAMA + EMA200 + ADX >= 18"})
         plain_lines.append("⚪ วันนี้ไม่มีสัญญาณซื้อใหม่")
+    else:
+        plain_lines.extend([x["plain"] for x in buy_candidates[:10]])
 
     if not sell_items:
-        sell_items.append({"main": "⚪ ไม่มีสัญญาณขายใหม่วันนี้", "sub": "รอจังหวะ KAMA ตัดลงใต้ EMA200 + ADX >= 18"})
+        sell_items.append({"main": "⚪ ไม่มีสัญญาณขายใหม่วันนี้", "sub": "รอ KAMA < EMA200 + ADX >= 18"})
         plain_lines.append("⚪ วันนี้ไม่มีสัญญาณขายใหม่")
+    else:
+        plain_lines.extend([x["plain"] for x in sell_candidates[:10]])
 
     bubbles = [
         build_bubble(f"TFEX & OPTIONS ({today})", "#1E3A8A", tfex_items),
