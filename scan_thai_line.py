@@ -1,3 +1,4 @@
+import json
 import os
 import requests
 import numpy as np
@@ -7,8 +8,33 @@ from scipy.stats import norm
 from datetime import datetime
 from typing import Dict, List, Tuple
 
+from src.data_quality import validate_ohlc
+
 LINE_CHANNEL_TOKEN = os.environ["LINE_CHANNEL_TOKEN"]
 LINE_USER_ID = os.environ["LINE_USER_ID"]
+
+DEFAULT_CONFIG = {
+    "account_size": 350000.0,
+    "base_risk_pct": 0.01,
+    "min_vol_scale": 0.40,
+    "max_vol_scale": 1.25,
+    "target_yz_vol": 0.25,
+    "min_adx": 18.0,
+    "atr_stop_mult": 3.0,
+    "tp_rr_mult": 3.0,
+    "min_price": 0.50,
+    "min_bars": 210,
+    "risk_free_rate": 0.0225,
+    "max_new_signals_per_side": 10,
+}
+
+def load_desk_config(path: str = "config/desk_config.json") -> Dict:
+    cfg = DEFAULT_CONFIG.copy()
+    if os.path.exists(path):
+        with open(path, "r", encoding="utf-8") as f:
+            user_cfg = json.load(f)
+            cfg.update(user_cfg)
+    return cfg
 
 THAI_SPOT_SSF_TICKERS = [
     "AAV.BK", "ADVANC.BK", "AEONTS.BK", "AMATA.BK", "AOT.BK", "AP.BK", "AWC.BK",
@@ -112,9 +138,9 @@ def calc_cdc_metrics(df: pd.DataFrame) -> Dict[str, float]:
         "new_sell": red_now and (not red_prev),
     }
 
-def build_bubble(title: str, badge_color: str, items: List[Dict[str, str]]) -> Dict:
+def build_bubble(title: str, badge_color: str, items: List[Dict[str, str]], max_items: int = 10) -> Dict:
     rows = []
-    for idx, it in enumerate(items[:10]):
+    for idx, it in enumerate(items[:max_items]):
         row_box = {
             "type": "box",
             "layout": "vertical",
@@ -139,7 +165,7 @@ def build_bubble(title: str, badge_color: str, items: List[Dict[str, str]]) -> D
             ]
         }
         rows.append(row_box)
-        if idx < len(items[:10]) - 1:
+        if idx < len(items[:max_items]) - 1:
             rows.append({"type": "separator", "margin": "md", "color": "#E5E7EB"})
 
     return {
@@ -190,7 +216,20 @@ def send_line_report(fallback_text: str, bubbles: List[Dict]) -> None:
         res2 = requests.post(url, headers=headers, json={"to": LINE_USER_ID, "messages": [text_msg]}, timeout=15)
         print(f"LINE Text Fallback Status: {res2.status_code}")
 
-def run_desk_report(account_size: float = 350000.0):
+def run_desk_report(cfg: Dict):
+    account_size = float(cfg["account_size"])
+    base_risk_pct = float(cfg["base_risk_pct"])
+    min_vol_scale = float(cfg["min_vol_scale"])
+    max_vol_scale = float(cfg["max_vol_scale"])
+    target_yz_vol = float(cfg["target_yz_vol"])
+    min_adx = float(cfg["min_adx"])
+    atr_stop_mult = float(cfg["atr_stop_mult"])
+    tp_rr_mult = float(cfg["tp_rr_mult"])
+    min_price = float(cfg["min_price"])
+    min_bars = int(cfg["min_bars"])
+    r_rate = float(cfg["risk_free_rate"])
+    max_per_side = int(cfg["max_new_signals_per_side"])
+
     all_tickers = list(TFEX_FUTURES_PROXIES.keys()) + THAI_SPOT_SSF_TICKERS
     raw_data = yf.download(all_tickers, period="18mo", interval="1d", group_by="ticker", progress=False, auto_adjust=True)
 
@@ -198,23 +237,29 @@ def run_desk_report(account_size: float = 350000.0):
     tfex_items: List[Dict[str, str]] = []
     buy_candidates = []
     sell_candidates = []
+    rejected_count = 0
     plain_lines = [f"📊 รายงานตลาดไทย SPOT & TFEX ({today})\n", "1. TFEX Futures & Options:"]
 
     for sym, label in TFEX_FUTURES_PROXIES.items():
         try:
             df = raw_data[sym].dropna()
+            ok, _ = validate_ohlc(df, min_bars=min_bars, min_price=0.01)
+            if not ok:
+                rejected_count += 1
+                continue
+
             m = calc_cdc_metrics(df)
             is_bull = m["close"] > m["ema200"]
-            sl_dist = m["atr"] * 3.0
+            sl_dist = m["atr"] * atr_stop_mult
             sl_price = max(0.01, m["close"] - sl_dist) if is_bull else (m["close"] + sl_dist)
 
-            if m["new_buy"] and is_bull and m["adx"] >= 18.0:
+            if m["new_buy"] and is_bull and m["adx"] >= min_adx:
                 act = "🟢 NEW LONG"
-            elif m["new_sell"] and (not is_bull) and m["adx"] >= 18.0:
+            elif m["new_sell"] and (not is_bull) and m["adx"] >= min_adx:
                 act = "🔴 NEW SHORT"
-            elif m["green_now"] and is_bull and m["adx"] >= 18.0:
+            elif m["green_now"] and is_bull and m["adx"] >= min_adx:
                 act = "📈 LONG"
-            elif m["red_now"] and (not is_bull) and m["adx"] >= 18.0:
+            elif m["red_now"] and (not is_bull) and m["adx"] >= min_adx:
                 act = "📉 SHORT"
             else:
                 act = "⚪ FLAT"
@@ -226,43 +271,46 @@ def run_desk_report(account_size: float = 350000.0):
             if sym == "TDEX.BK":
                 S50 = m["close"] * 100.0
                 T = 30.0 / 365.0
-                r = 0.0225
                 sd1 = S50 * m["yz_vol"] * np.sqrt(T)
                 if is_bull:
                     strike = round((S50 - sd1) / 25.0) * 25.0
-                    fair_val, delta = bs_option_metrics(S50, strike, T, r, m["yz_vol"], "put")
+                    fair_val, delta = bs_option_metrics(S50, strike, T, r_rate, m["yz_vol"], "put")
                     opt_label = f"Short Put K={strike:.0f}"
                 else:
                     strike = round((S50 + sd1) / 25.0) * 25.0
-                    fair_val, delta = bs_option_metrics(S50, strike, T, r, m["yz_vol"], "call")
+                    fair_val, delta = bs_option_metrics(S50, strike, T, r_rate, m["yz_vol"], "call")
                     opt_label = f"Short Call K={strike:.0f}"
                 sub_txt += f"\nS50 Opt (~{S50:.0f}): {opt_label} | FV {fair_val:.1f} | Δ {delta:.2f}"
 
             tfex_items.append({"main": main_txt, "sub": sub_txt})
             plain_lines.append(f"• {main_txt} ({sub_txt.replace(chr(10), ' / ')})")
         except Exception:
+            rejected_count += 1
             continue
 
     for ticker in THAI_SPOT_SSF_TICKERS:
         try:
             df = raw_data[ticker].dropna()
-            if len(df) < 210:
-                continue
-            m = calc_cdc_metrics(df)
-            if m["close"] < 0.50 or m["atr"] <= 0:
+            ok, _ = validate_ohlc(df, min_bars=min_bars, min_price=min_price)
+            if not ok:
+                rejected_count += 1
                 continue
 
-            sl_dist = m["atr"] * 3.0
-            vol_scale = np.clip(0.25 / m["yz_vol"], 0.40, 1.25)
-            shares = int(np.floor(((account_size * 0.01 * vol_scale) / sl_dist) / 100.0) * 100)
+            m = calc_cdc_metrics(df)
+            if m["atr"] <= 0:
+                continue
+
+            sl_dist = m["atr"] * atr_stop_mult
+            vol_scale = np.clip(target_yz_vol / m["yz_vol"], min_vol_scale, max_vol_scale)
+            shares = int(np.floor(((account_size * base_risk_pct * vol_scale) / sl_dist) / 100.0) * 100)
             if shares < 100:
                 continue
             ssf_contracts = max(1, round(shares / 1000))
             name = ticker.replace(".BK", "")
 
-            if m["new_buy"] and (m["close"] > m["ema200"]) and (m["adx"] >= 18.0):
+            if m["new_buy"] and (m["close"] > m["ema200"]) and (m["adx"] >= min_adx):
                 sl_price = max(0.01, m["close"] - sl_dist)
-                tp_price = m["close"] + sl_dist * 3.0
+                tp_price = m["close"] + sl_dist * tp_rr_mult
                 buy_candidates.append({
                     "adx": m["adx"],
                     "main": f"🟢 {name} @ {m['close']:.2f} | SL {sl_price:.2f} | TP {tp_price:.2f}",
@@ -270,9 +318,9 @@ def run_desk_report(account_size: float = 350000.0):
                     "plain": f"🟢 BUY {name} @ {m['close']:.2f} | SL {sl_price:.2f} | TP {tp_price:.2f} | {shares:,} หุ้น / SSF {ssf_contracts}"
                 })
 
-            elif m["new_sell"] and (m["close"] < m["ema200"]) and (m["adx"] >= 18.0):
+            elif m["new_sell"] and (m["close"] < m["ema200"]) and (m["adx"] >= min_adx):
                 sl_price = m["close"] + sl_dist
-                tp_price = max(0.01, m["close"] - sl_dist * 3.0)
+                tp_price = max(0.01, m["close"] - sl_dist * tp_rr_mult)
                 sell_candidates.append({
                     "adx": m["adx"],
                     "main": f"🔴 {name} @ {m['close']:.2f} | SL {sl_price:.2f} | TP {tp_price:.2f}",
@@ -280,8 +328,10 @@ def run_desk_report(account_size: float = 350000.0):
                     "plain": f"🔴 SELL {name} @ {m['close']:.2f} | SL {sl_price:.2f} | TP {tp_price:.2f} | SSF {ssf_contracts} / SBL {shares:,}"
                 })
         except Exception:
+            rejected_count += 1
             continue
 
+    print(f"Data quality filtered/skipped items: {rejected_count}")
     buy_candidates.sort(key=lambda x: x["adx"], reverse=True)
     sell_candidates.sort(key=lambda x: x["adx"], reverse=True)
 
@@ -289,23 +339,24 @@ def run_desk_report(account_size: float = 350000.0):
     sell_items = [{"main": x["main"], "sub": x["sub"]} for x in sell_candidates]
 
     if not buy_items:
-        buy_items.append({"main": "⚪ ไม่มีสัญญาณซื้อใหม่วันนี้", "sub": "รอ KAMA + EMA200 + ADX >= 18"})
+        buy_items.append({"main": "⚪ ไม่มีสัญญาณซื้อใหม่วันนี้", "sub": f"รอ KAMA + EMA200 + ADX >= {min_adx:.0f}"})
         plain_lines.append("⚪ วันนี้ไม่มีสัญญาณซื้อใหม่")
     else:
-        plain_lines.extend([x["plain"] for x in buy_candidates[:10]])
+        plain_lines.extend([x["plain"] for x in buy_candidates[:max_per_side]])
 
     if not sell_items:
-        sell_items.append({"main": "⚪ ไม่มีสัญญาณขายใหม่วันนี้", "sub": "รอ KAMA < EMA200 + ADX >= 18"})
+        sell_items.append({"main": "⚪ ไม่มีสัญญาณขายใหม่วันนี้", "sub": f"รอ KAMA < EMA200 + ADX >= {min_adx:.0f}"})
         plain_lines.append("⚪ วันนี้ไม่มีสัญญาณขายใหม่")
     else:
-        plain_lines.extend([x["plain"] for x in sell_candidates[:10]])
+        plain_lines.extend([x["plain"] for x in sell_candidates[:max_per_side]])
 
     bubbles = [
-        build_bubble(f"TFEX & OPTIONS ({today})", "#1E3A8A", tfex_items),
-        build_bubble(f"SPOT BUY / LONG SSF ({today})", "#15803D", buy_items),
-        build_bubble(f"SHORT SSF / SBL ({today})", "#B91C1C", sell_items),
+        build_bubble(f"TFEX & OPTIONS ({today})", "#1E3A8A", tfex_items, max_items=max_per_side),
+        build_bubble(f"SPOT BUY / LONG SSF ({today})", "#15803D", buy_items, max_items=max_per_side),
+        build_bubble(f"SHORT SSF / SBL ({today})", "#B91C1C", sell_items, max_items=max_per_side),
     ]
     send_line_report("\n".join(plain_lines), bubbles)
 
 if __name__ == "__main__":
-    run_desk_report(account_size=350000.0)
+    config = load_desk_config("config/desk_config.json")
+    run_desk_report(config)
