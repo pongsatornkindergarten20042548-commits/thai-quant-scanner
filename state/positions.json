@@ -1,0 +1,17 @@
+{
+  "open_positions": [
+    {
+      "ticker": "DOHOME",
+      "side": "SHORT",
+      "entry_date": "2026-12-16",
+      "entry": 3.28,
+      "init_sl": 3.49,
+      "sl": 3.49,
+      "tp": 2.64,
+      "shares": 16700,
+      "ssf_contracts": 17,
+      "last_close": 3.28
+    }
+  ],
+  "closed_positions": []
+}
