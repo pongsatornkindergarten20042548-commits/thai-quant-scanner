@@ -5,12 +5,11 @@ import pandas as pd
 import yfinance as yf
 from scipy.stats import norm
 from datetime import datetime
-from typing import Dict
+from typing import Dict, List, Tuple
 
 LINE_CHANNEL_TOKEN = os.environ["LINE_CHANNEL_TOKEN"]
 LINE_USER_ID = os.environ["LINE_USER_ID"]
 
-# 1. รายชื่อหุ้น Spot & Single Stock Futures (SET100 + หุ้นสภาพคล่องสูงที่มี SSF)
 THAI_SPOT_SSF_TICKERS = [
     "AAV.BK", "ADVANC.BK", "AEONTS.BK", "AMATA.BK", "AOT.BK", "AP.BK", "AWC.BK",
     "BA.BK", "BAM.BK", "BANPU.BK", "BBL.BK", "BCH.BK", "BCP.BK", "BCPG.BK",
@@ -32,34 +31,32 @@ THAI_SPOT_SSF_TICKERS = [
     "TVO.BK", "UNIQ.BK", "VGI.BK", "WHA.BK", "WHAUP.BK"
 ]
 
-# 2. สินค้าอ้างอิงตลาด TFEX Futures & Options ทุกหมวดหลัก
 TFEX_FUTURES_PROXIES = {
     "TDEX.BK":  "SET50 Futures (S50)",
-    "GC=F":     "Gold Online Futures (GO)",
-    "SI=F":     "Silver Online Futures (SVF)",
+    "GC=F":     "Gold Online (GO)",
+    "SI=F":     "Silver Online (SVF)",
     "THB=X":    "USD/THB Futures (USD)",
     "EURUSD=X": "EUR/USD Futures",
     "JPY=X":    "USD/JPY Futures"
 }
 
-def send_line_push(msg: str) -> None:
-    url = "https://api.line.me/v2/bot/message/push"
-    headers = {
-        "Content-Type": "application/json",
-        "Authorization": f"Bearer {LINE_CHANNEL_TOKEN}"
-    }
-    # แบ่งส่งหากข้อความยาวเกินลิมิต 4,900 ตัวอักษรของ LINE
-    chunks = [msg[i:i+4800] for i in range(0, len(msg), 4800)]
-    for chunk in chunks[:2]:
-        payload = {"to": LINE_USER_ID, "messages": [{"type": "text", "text": chunk}]}
-        res = requests.post(url, headers=headers, json=payload, timeout=15)
-        print(f"LINE API Status: {res.status_code}")
+def bs_option_metrics(S: float, K: float, T: float, r: float, sigma: float, opt_type: str = "put") -> Tuple[float, float]:
+    """คำนวณ Black-Scholes Fair Value และ Delta"""
+    if T <= 0 or sigma <= 0 or S <= 0 or K <= 0:
+        return 0.0, 0.0
+    d1 = (np.log(S / K) + (r + 0.5 * sigma ** 2) * T) / (sigma * np.sqrt(T))
+    if opt_type.lower() == "call":
+        price = S * norm.cdf(d1) - K * np.exp(-r * T) * norm.cdf(d1 - sigma * np.sqrt(T))
+        delta = float(norm.cdf(d1))
+    else:
+        price = K * np.exp(-r * T) * norm.cdf(-(d1 - sigma * np.sqrt(T))) - S * norm.cdf(-d1)
+        delta = float(norm.cdf(d1) - 1.0)
+    return max(float(price), 0.0), delta
 
 def calc_cdc_metrics(df: pd.DataFrame) -> Dict[str, float]:
     open_p, high, low, close = df["Open"], df["High"], df["Low"], df["Close"]
     ap = (high + low + close) / 3.0
 
-    # Adaptive KAMA (10, 2, 30) & Signal (9)
     change = (ap - ap.shift(10)).abs()
     vol_sum = ap.diff().abs().rolling(10).sum()
     er = (change / vol_sum.replace(0, np.nan)).fillna(0.0)
@@ -75,7 +72,6 @@ def calc_cdc_metrics(df: pd.DataFrame) -> Dict[str, float]:
     kama_sig = kama_s.ewm(span=9, adjust=False).mean()
     ema200 = close.ewm(span=200, adjust=False).mean()
 
-    # Wilder ADX (14) & ATR (14)
     tr = pd.concat([high - low, (high - close.shift(1)).abs(), (low - close.shift(1)).abs()], axis=1).max(axis=1)
     atr14 = tr.ewm(alpha=1/14, adjust=False).mean()
 
@@ -88,7 +84,6 @@ def calc_cdc_metrics(df: pd.DataFrame) -> Dict[str, float]:
     dx = 100 * (plus_di - minus_di).abs() / (plus_di + minus_di).replace(0, np.nan)
     adx = dx.ewm(alpha=1/14, adjust=False).mean().fillna(0.0)
 
-    # Yang-Zhang OHLC Volatility (20-day)
     yz_n = 20
     log_oc = np.log(open_p / close.shift(1))
     log_co = np.log(close / open_p)
@@ -118,15 +113,94 @@ def calc_cdc_metrics(df: pd.DataFrame) -> Dict[str, float]:
         "new_sell": red_now and (not red_prev),
     }
 
-def run_full_market_report(account_size: float = 350000.0):
+def build_bubble(title: str, badge_color: str, items: List[Dict[str, str]]) -> Dict:
+    rows = []
+    for idx, it in enumerate(items[:12]):
+        row_box = {
+            "type": "box",
+            "layout": "vertical",
+            "margin": "md" if idx > 0 else "none",
+            "contents": [
+                {
+                    "type": "text",
+                    "text": it["main"],
+                    "weight": "bold",
+                    "size": "sm",
+                    "color": "#111827",
+                    "wrap": True
+                },
+                {
+                    "type": "text",
+                    "text": it["sub"],
+                    "size": "xs",
+                    "color": "#4B5563",
+                    "margin": "xs",
+                    "wrap": True
+                }
+            ]
+        }
+        rows.append(row_box)
+        if idx < len(items[:12]) - 1:
+            rows.append({"type": "separator", "margin": "md", "color": "#E5E7EB"})
+
+    return {
+        "type": "bubble",
+        "size": "mega",
+        "header": {
+            "type": "box",
+            "layout": "vertical",
+            "backgroundColor": badge_color,
+            "paddingAll": "14px",
+            "contents": [
+                {
+                    "type": "text",
+                    "text": title,
+                    "weight": "bold",
+                    "size": "md",
+                    "color": "#FFFFFF"
+                }
+            ]
+        },
+        "body": {
+            "type": "box",
+            "layout": "vertical",
+            "paddingAll": "14px",
+            "contents": rows
+        }
+    }
+
+def send_line_report(fallback_text: str, bubbles: List[Dict]) -> None:
+    url = "https://api.line.me/v2/bot/message/push"
+    headers = {
+        "Content-Type": "application/json",
+        "Authorization": f"Bearer {LINE_CHANNEL_TOKEN}"
+    }
+    flex_msg = {
+        "type": "flex",
+        "altText": fallback_text[:380],
+        "contents": {
+            "type": "carousel",
+            "contents": bubbles
+        }
+    }
+    res = requests.post(url, headers=headers, json={"to": LINE_USER_ID, "messages": [flex_msg]}, timeout=15)
+    print(f"LINE Flex Status: {res.status_code}")
+
+    if res.status_code != 200:
+        text_msg = {"type": "text", "text": fallback_text[:4900]}
+        res2 = requests.post(url, headers=headers, json={"to": LINE_USER_ID, "messages": [text_msg]}, timeout=15)
+        print(f"LINE Text Fallback Status: {res2.status_code}")
+
+def run_desk_report(account_size: float = 350000.0):
     all_tickers = list(TFEX_FUTURES_PROXIES.keys()) + THAI_SPOT_SSF_TICKERS
     raw_data = yf.download(all_tickers, period="18mo", interval="1d", group_by="ticker", progress=False, auto_adjust=True)
 
     today = datetime.now().strftime("%Y-%m-%d")
-    lines = [f"📊 รายงานซื้อขาย SPOT & FUTURES ตลาดไทย ({today})\n"]
+    tfex_items: List[Dict[str, str]] = []
+    buy_items: List[Dict[str, str]] = []
+    sell_items: List[Dict[str, str]] = []
+    plain_lines = [f"📊 รายงานตลาดไทย SPOT & TFEX ({today})\n", "1. TFEX Futures & Options:"]
 
-    # --- SECTION 1: TFEX FUTURES & OPTIONS ---
-    lines.append("1️⃣ ตลาด TFEX FUTURES & OPTIONS:")
     for sym, label in TFEX_FUTURES_PROXIES.items():
         try:
             df = raw_data[sym].dropna()
@@ -144,24 +218,32 @@ def run_full_market_report(account_size: float = 350000.0):
             elif m["red_now"] and (not is_bull) and m["adx"] >= 18.0:
                 act = "📉 HOLD SHORT"
             else:
-                act = "⚪ FLAT / รอจังหวะ"
+                act = "⚪ FLAT / OPTIONS YIELD"
 
             dec = 4 if sym == "EURUSD=X" else 2
-            lines.append(f"• {label}: {m['close']:,.{dec}f} | {act} | SL {sl_price:,.{dec}f}")
+            main_txt = f"{label}: {m['close']:,.{dec}f} | {act}"
+            sub_txt = f"ADX {m['adx']:.1f} | Vol {m['yz_vol']*100:.1f}% | SL {sl_price:,.{dec}f}"
 
             if sym == "TDEX.BK":
-                s50_est = m["close"] * 100.0
+                S50 = m["close"] * 100.0
                 T = 30.0 / 365.0
-                sd1 = s50_est * m["yz_vol"] * np.sqrt(T)
-                strike = (s50_est - sd1) if is_bull else (s50_est + sd1)
-                opt_side = "Short Put (-1SD)" if is_bull else "Short Call (+1SD)"
-                lines.append(f"  └ S50 Options (~{s50_est:.0f}): {opt_side} Strike {strike:.0f} (Vol {m['yz_vol']*100:.1f}%)")
+                r = 0.0225
+                sd1 = S50 * m["yz_vol"] * np.sqrt(T)
+                if is_bull:
+                    strike = round((S50 - sd1) / 25.0) * 25.0
+                    fair_val, delta = bs_option_metrics(S50, strike, T, r, m["yz_vol"], "put")
+                    opt_label = f"Short Put K={strike:.0f}"
+                else:
+                    strike = round((S50 + sd1) / 25.0) * 25.0
+                    fair_val, delta = bs_option_metrics(S50, strike, T, r, m["yz_vol"], "call")
+                    opt_label = f"Short Call K={strike:.0f}"
+                sub_txt += f"\nS50 Opt (~{S50:.0f}): {opt_label} | FV {fair_val:.1f} pt | Δ {delta:.2f}"
+
+            tfex_items.append({"main": main_txt, "sub": sub_txt})
+            plain_lines.append(f"• {main_txt} ({sub_txt.replace(chr(10), ' / ')})")
         except Exception:
             continue
 
-    # --- SECTION 2: THAI SPOT & SINGLE STOCK FUTURES ---
-    buy_signals = []
-    sell_signals = []
     for ticker in THAI_SPOT_SSF_TICKERS:
         try:
             df = raw_data[ticker].dropna()
@@ -175,25 +257,39 @@ def run_full_market_report(account_size: float = 350000.0):
             name = ticker.replace(".BK", "")
 
             if m["new_buy"] and (m["close"] > m["ema200"]) and (m["adx"] >= 18.0):
-                buy_signals.append(
-                    f"🟢 {name} @ {m['close']:.2f} | SL {m['close']-sl_dist:.2f} | TP {m['close']+sl_dist*3:.2f}\n"
-                    f"   └ Spot: {shares:,} หุ้น | Long SSF: {ssf_contracts} สัญญา"
-                )
+                tp_price = m["close"] + sl_dist * 3.0
+                sl_price = m["close"] - sl_dist
+                buy_items.append({
+                    "main": f"🟢 {name} @ {m['close']:.2f} | SL {sl_price:.2f} | TP {tp_price:.2f}",
+                    "sub": f"Spot {shares:,} หุ้น | Long SSF {ssf_contracts} สัญญา | ADX {m['adx']:.1f}"
+                })
+                plain_lines.append(f"🟢 BUY {name} @ {m['close']:.2f} | SL {sl_price:.2f} | TP {tp_price:.2f} | {shares:,} หุ้น / SSF {ssf_contracts}")
+
             elif m["new_sell"] and (m["close"] < m["ema200"]) and (m["adx"] >= 18.0):
-                sell_signals.append(
-                    f"🔴 {name} @ {m['close']:.2f} | SL {m['close']+sl_dist:.2f} | TP {m['close']-sl_dist*3:.2f}\n"
-                    f"   └ Short SSF: {ssf_contracts} สัญญา (SBL {shares:,} หุ้น)"
-                )
+                tp_price = m["close"] - sl_dist * 3.0
+                sl_price = m["close"] + sl_dist
+                sell_items.append({
+                    "main": f"🔴 {name} @ {m['close']:.2f} | SL {sl_price:.2f} | TP {tp_price:.2f}",
+                    "sub": f"Short SSF {ssf_contracts} สัญญา | SBL {shares:,} หุ้น | ADX {m['adx']:.1f}"
+                })
+                plain_lines.append(f"🔴 SELL {name} @ {m['close']:.2f} | SL {sl_price:.2f} | TP {tp_price:.2f} | SSF {ssf_contracts} / SBL {shares:,}")
         except Exception:
             continue
 
-    lines.append("\n2️⃣ สัญญาณซื้อ (SPOT BUY / LONG SSF):")
-    lines.extend(buy_signals if buy_signals else ["⚪ วันนี้ไม่มีสัญญาณซื้อใหม่"])
+    if not buy_items:
+        buy_items.append({"main": "⚪ ไม่มีสัญญาณซื้อใหม่วันนี้", "sub": "รอจังหวะ KAMA + EMA200 + ADX >= 18"})
+        plain_lines.append("⚪ วันนี้ไม่มีสัญญาณซื้อใหม่")
 
-    lines.append("\n3️⃣ สัญญาณขาย (SHORT SSF / SBL):")
-    lines.extend(sell_signals if sell_signals else ["⚪ วันนี้ไม่มีสัญญาณขายใหม่"])
+    if not sell_items:
+        sell_items.append({"main": "⚪ ไม่มีสัญญาณขายใหม่วันนี้", "sub": "รอจังหวะ KAMA ตัดลงใต้ EMA200 + ADX >= 18"})
+        plain_lines.append("⚪ วันนี้ไม่มีสัญญาณขายใหม่")
 
-    send_line_push("\n".join(lines))
+    bubbles = [
+        build_bubble(f"TFEX & OPTIONS ({today})", "#1E3A8A", tfex_items),
+        build_bubble(f"SPOT BUY / LONG SSF ({today})", "#15803D", buy_items),
+        build_bubble(f"SHORT SSF / SBL ({today})", "#B91C1C", sell_items),
+    ]
+    send_line_report("\n".join(plain_lines), bubbles)
 
 if __name__ == "__main__":
-    run_full_market_report(account_size=350000.0)
+    run_desk_report(account_size=350000.0)
