@@ -9,6 +9,11 @@ from datetime import datetime
 from typing import Dict, List, Tuple
 
 from src.data_quality import validate_ohlc
+from src.portfolio_tracker import (
+    append_signal_history,
+    register_new_positions,
+    update_positions_and_trailing,
+)
 
 LINE_CHANNEL_TOKEN = os.environ["LINE_CHANNEL_TOKEN"]
 LINE_USER_ID = os.environ["LINE_USER_ID"]
@@ -26,6 +31,7 @@ DEFAULT_CONFIG = {
     "min_bars": 210,
     "risk_free_rate": 0.0225,
     "max_new_signals_per_side": 10,
+    "max_open_positions": 8,
 }
 
 def load_desk_config(path: str = "config/desk_config.json") -> Dict:
@@ -128,6 +134,8 @@ def calc_cdc_metrics(df: pd.DataFrame) -> Dict[str, float]:
 
     return {
         "close": float(close.iloc[-1]),
+        "high": float(high.iloc[-1]),
+        "low": float(low.iloc[-1]),
         "ema200": float(ema200.iloc[-1]),
         "adx": float(adx.iloc[-1]),
         "atr": float(atr14.iloc[-1]),
@@ -229,6 +237,7 @@ def run_desk_report(cfg: Dict):
     min_bars = int(cfg["min_bars"])
     r_rate = float(cfg["risk_free_rate"])
     max_per_side = int(cfg["max_new_signals_per_side"])
+    max_open = int(cfg.get("max_open_positions", 8))
 
     all_tickers = list(TFEX_FUTURES_PROXIES.keys()) + THAI_SPOT_SSF_TICKERS
     raw_data = yf.download(all_tickers, period="18mo", interval="1d", group_by="ticker", progress=False, auto_adjust=True)
@@ -237,7 +246,8 @@ def run_desk_report(cfg: Dict):
     tfex_items: List[Dict[str, str]] = []
     buy_candidates = []
     sell_candidates = []
-    rejected_count = 0
+    raw_signals_to_log: List[Dict] = []
+    latest_px_map: Dict[str, Dict[str, float]] = {}
     plain_lines = [f"📊 รายงานตลาดไทย SPOT & TFEX ({today})\n", "1. TFEX Futures & Options:"]
 
     for sym, label in TFEX_FUTURES_PROXIES.items():
@@ -245,10 +255,10 @@ def run_desk_report(cfg: Dict):
             df = raw_data[sym].dropna()
             ok, _ = validate_ohlc(df, min_bars=min_bars, min_price=0.01)
             if not ok:
-                rejected_count += 1
                 continue
 
             m = calc_cdc_metrics(df)
+            latest_px_map[sym] = m
             is_bull = m["close"] > m["ema200"]
             sl_dist = m["atr"] * atr_stop_mult
             sl_price = max(0.01, m["close"] - sl_dist) if is_bull else (m["close"] + sl_dist)
@@ -285,7 +295,6 @@ def run_desk_report(cfg: Dict):
             tfex_items.append({"main": main_txt, "sub": sub_txt})
             plain_lines.append(f"• {main_txt} ({sub_txt.replace(chr(10), ' / ')})")
         except Exception:
-            rejected_count += 1
             continue
 
     for ticker in THAI_SPOT_SSF_TICKERS:
@@ -293,12 +302,12 @@ def run_desk_report(cfg: Dict):
             df = raw_data[ticker].dropna()
             ok, _ = validate_ohlc(df, min_bars=min_bars, min_price=min_price)
             if not ok:
-                rejected_count += 1
                 continue
 
             m = calc_cdc_metrics(df)
             if m["atr"] <= 0:
                 continue
+            latest_px_map[ticker] = m
 
             sl_dist = m["atr"] * atr_stop_mult
             vol_scale = np.clip(target_yz_vol / m["yz_vol"], min_vol_scale, max_vol_scale)
@@ -311,6 +320,12 @@ def run_desk_report(cfg: Dict):
             if m["new_buy"] and (m["close"] > m["ema200"]) and (m["adx"] >= min_adx):
                 sl_price = max(0.01, m["close"] - sl_dist)
                 tp_price = m["close"] + sl_dist * tp_rr_mult
+                sig_obj = {
+                    "ticker": name, "side": "LONG", "entry": m["close"],
+                    "sl": sl_price, "tp": tp_price, "adx": m["adx"],
+                    "yz_vol": m["yz_vol"], "shares": shares, "ssf_contracts": ssf_contracts
+                }
+                raw_signals_to_log.append(sig_obj)
                 buy_candidates.append({
                     "adx": m["adx"],
                     "main": f"🟢 {name} @ {m['close']:.2f} | SL {sl_price:.2f} | TP {tp_price:.2f}",
@@ -321,6 +336,12 @@ def run_desk_report(cfg: Dict):
             elif m["new_sell"] and (m["close"] < m["ema200"]) and (m["adx"] >= min_adx):
                 sl_price = m["close"] + sl_dist
                 tp_price = max(0.01, m["close"] - sl_dist * tp_rr_mult)
+                sig_obj = {
+                    "ticker": name, "side": "SHORT", "entry": m["close"],
+                    "sl": sl_price, "tp": tp_price, "adx": m["adx"],
+                    "yz_vol": m["yz_vol"], "shares": shares, "ssf_contracts": ssf_contracts
+                }
+                raw_signals_to_log.append(sig_obj)
                 sell_candidates.append({
                     "adx": m["adx"],
                     "main": f"🔴 {name} @ {m['close']:.2f} | SL {sl_price:.2f} | TP {tp_price:.2f}",
@@ -328,12 +349,34 @@ def run_desk_report(cfg: Dict):
                     "plain": f"🔴 SELL {name} @ {m['close']:.2f} | SL {sl_price:.2f} | TP {tp_price:.2f} | SSF {ssf_contracts} / SBL {shares:,}"
                 })
         except Exception:
-            rejected_count += 1
             continue
 
-    print(f"Data quality filtered/skipped items: {rejected_count}")
     buy_candidates.sort(key=lambda x: x["adx"], reverse=True)
     sell_candidates.sort(key=lambda x: x["adx"], reverse=True)
+
+    # บันทึกประวัติสัญญาณ และอัปเดตสถานะไม้ + Trailing Stop
+    append_signal_history(today, raw_signals_to_log)
+    # แปลง key ของ latest_px_map ให้รองรับทั้งชื่อมี .BK และไม่มี .BK
+    clean_px_for_tracker = {}
+    for k, v in latest_px_map.items():
+        clean_px_for_tracker[k] = v
+        clean_px_for_tracker[k.replace(".BK", "")] = v
+
+    still_open, pos_alerts = update_positions_and_trailing(today, clean_px_for_tracker, atr_stop_mult=atr_stop_mult)
+    top_new_signals = [
+        {"ticker": x["main"].split(" ")[1], "side": "LONG", "entry": float(x["main"].split("@ ")[1].split(" |")[0]),
+         "sl": float(x["main"].split("SL ")[1].split(" |")[0]), "tp": float(x["main"].split("TP ")[1]),
+         "shares": int(x["sub"].split("Spot ")[1].split(" หุ้น")[0].replace(",", "")),
+         "ssf_contracts": int(x["sub"].split("SSF ")[1].split(" สัญญา")[0])}
+        for x in buy_candidates[:max_per_side]
+    ] + [
+        {"ticker": x["main"].split(" ")[1], "side": "SHORT", "entry": float(x["main"].split("@ ")[1].split(" |")[0]),
+         "sl": float(x["main"].split("SL ")[1].split(" |")[0]), "tp": float(x["main"].split("TP ")[1]),
+         "shares": int(x["sub"].split("SBL ")[1].split(" หุ้น")[0].replace(",", "")),
+         "ssf_contracts": int(x["sub"].split("SSF ")[1].split(" สัญญา")[0])}
+        for x in sell_candidates[:max_per_side]
+    ]
+    added_msgs = register_new_positions(today, top_new_signals, max_open=max_open)
 
     buy_items = [{"main": x["main"], "sub": x["sub"]} for x in buy_candidates]
     sell_items = [{"main": x["main"], "sub": x["sub"]} for x in sell_candidates]
@@ -350,10 +393,22 @@ def run_desk_report(cfg: Dict):
     else:
         plain_lines.extend([x["plain"] for x in sell_candidates[:max_per_side]])
 
+    tracker_items: List[Dict[str, str]] = []
+    for m_txt in (pos_alerts + added_msgs)[:6]:
+        tracker_items.append({"main": m_txt, "sub": f"อัปเดต {today}"})
+    for p in still_open[:6]:
+        tracker_items.append({
+            "main": f"💼 {p['ticker']} ({p['side']}) @ {p['entry']:.2f}",
+            "sub": f"SL {p['sl']:.2f} | TP {p['tp']:.2f} | ล่าสุด {p.get('last_close', p['entry']):.2f}"
+        })
+    if not tracker_items:
+        tracker_items.append({"main": "⚪ ยังไม่มีไม้ที่เปิดค้างอยู่", "sub": "ระบบบันทึกประวัติลง state/ เรียบร้อย"})
+
     bubbles = [
         build_bubble(f"TFEX & OPTIONS ({today})", "#1E3A8A", tfex_items, max_items=max_per_side),
         build_bubble(f"SPOT BUY / LONG SSF ({today})", "#15803D", buy_items, max_items=max_per_side),
         build_bubble(f"SHORT SSF / SBL ({today})", "#B91C1C", sell_items, max_items=max_per_side),
+        build_bubble(f"PORTFOLIO & TRAIL ({today})", "#374151", tracker_items, max_items=10),
     ]
     send_line_report("\n".join(plain_lines), bubbles)
 
