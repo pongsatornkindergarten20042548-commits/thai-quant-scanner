@@ -6,11 +6,96 @@
       "entry_date": "2026-12-16",
       "entry": 3.28,
       "init_sl": 3.49,
-      "sl": 3.49,
+      "sl": 3.4558,
       "tp": 2.64,
       "shares": 16700,
       "ssf_contracts": 17,
-      "last_close": 3.28
+      "last_close": 3.24,
+      "last_update": "2026-12-17"
+    },
+    {
+      "ticker": "TTW",
+      "side": "LONG",
+      "entry_date": "2026-12-17",
+      "entry": 9.9,
+      "init_sl": 9.56,
+      "sl": 9.56,
+      "tp": 10.93,
+      "shares": 12700,
+      "ssf_contracts": 13,
+      "last_close": 9.9
+    },
+    {
+      "ticker": "AAV",
+      "side": "SHORT",
+      "entry_date": "2026-12-17",
+      "entry": 0.58,
+      "init_sl": 0.68,
+      "sl": 0.68,
+      "tp": 0.27,
+      "shares": 14200,
+      "ssf_contracts": 14,
+      "last_close": 0.58
+    },
+    {
+      "ticker": "ORI",
+      "side": "SHORT",
+      "entry_date": "2026-12-17",
+      "entry": 1.39,
+      "init_sl": 1.49,
+      "sl": 1.49,
+      "tp": 1.1,
+      "shares": 32900,
+      "ssf_contracts": 33,
+      "last_close": 1.39
+    },
+    {
+      "ticker": "TPIPP",
+      "side": "SHORT",
+      "entry_date": "2026-12-17",
+      "entry": 1.36,
+      "init_sl": 1.46,
+      "sl": 1.46,
+      "tp": 1.05,
+      "shares": 26000,
+      "ssf_contracts": 26,
+      "last_close": 1.36
+    },
+    {
+      "ticker": "BLA",
+      "side": "SHORT",
+      "entry_date": "2026-12-17",
+      "entry": 20.5,
+      "init_sl": 21.63,
+      "sl": 21.63,
+      "tp": 17.1,
+      "shares": 3800,
+      "ssf_contracts": 4,
+      "last_close": 20.5
+    },
+    {
+      "ticker": "PTG",
+      "side": "SHORT",
+      "entry_date": "2026-12-17",
+      "entry": 6.9,
+      "init_sl": 7.28,
+      "sl": 7.28,
+      "tp": 5.76,
+      "shares": 11000,
+      "ssf_contracts": 11,
+      "last_close": 6.9
+    },
+    {
+      "ticker": "WHA",
+      "side": "SHORT",
+      "entry_date": "2026-12-17",
+      "entry": 4.36,
+      "init_sl": 4.74,
+      "sl": 4.74,
+      "tp": 3.23,
+      "shares": 6100,
+      "ssf_contracts": 6,
+      "last_close": 4.36
     }
   ],
   "closed_positions": []
