@@ -2,7 +2,7 @@ name: Daily Thai & TFEX LINE Report
 
 on:
   schedule:
-    - cron: '35 10 * * 1-5'
+    - cron: '35 10 * * *'
   workflow_dispatch:
 
 permissions:
