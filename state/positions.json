@@ -43,11 +43,12 @@
       "entry_date": "2026-12-17",
       "entry": 1.39,
       "init_sl": 1.49,
-      "sl": 1.49,
+      "sl": 1.4873,
       "tp": 1.1,
       "shares": 32900,
       "ssf_contracts": 33,
-      "last_close": 1.39
+      "last_close": 1.39,
+      "last_update": "2026-12-17"
     },
     {
       "ticker": "TPIPP",
@@ -79,11 +80,12 @@
       "entry_date": "2026-12-17",
       "entry": 6.9,
       "init_sl": 7.28,
-      "sl": 7.28,
+      "sl": 7.2799,
       "tp": 5.76,
       "shares": 11000,
       "ssf_contracts": 11,
-      "last_close": 6.9
+      "last_close": 6.9,
+      "last_update": "2026-12-17"
     },
     {
       "ticker": "WHA",
@@ -91,11 +93,12 @@
       "entry_date": "2026-12-17",
       "entry": 4.36,
       "init_sl": 4.74,
-      "sl": 4.74,
+      "sl": 4.7372,
       "tp": 3.23,
       "shares": 6100,
       "ssf_contracts": 6,
-      "last_close": 4.36
+      "last_close": 4.36,
+      "last_update": "2026-12-17"
     }
   ],
   "closed_positions": []
