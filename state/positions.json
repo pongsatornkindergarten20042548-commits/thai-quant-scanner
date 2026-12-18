@@ -10,7 +10,7 @@
       "tp": 2.64,
       "shares": 16700,
       "ssf_contracts": 17,
-      "last_close": 3.24,
+      "last_close": 3.28,
       "last_update": "2026-12-17"
     },
     {
@@ -19,11 +19,12 @@
       "entry_date": "2026-12-17",
       "entry": 9.9,
       "init_sl": 9.56,
-      "sl": 9.56,
+      "sl": 9.708,
       "tp": 10.93,
       "shares": 12700,
       "ssf_contracts": 13,
-      "last_close": 9.9
+      "last_close": 10.1,
+      "last_update": "2026-12-18"
     },
     {
       "ticker": "AAV",
@@ -31,11 +32,12 @@
       "entry_date": "2026-12-17",
       "entry": 0.58,
       "init_sl": 0.68,
-      "sl": 0.68,
+      "sl": 0.6631,
       "tp": 0.27,
       "shares": 14200,
       "ssf_contracts": 14,
-      "last_close": 0.58
+      "last_close": 0.56,
+      "last_update": "2026-12-18"
     },
     {
       "ticker": "ORI",
@@ -43,12 +45,12 @@
       "entry_date": "2026-12-17",
       "entry": 1.39,
       "init_sl": 1.49,
-      "sl": 1.4873,
+      "sl": 1.4846,
       "tp": 1.1,
       "shares": 32900,
       "ssf_contracts": 33,
       "last_close": 1.39,
-      "last_update": "2026-12-17"
+      "last_update": "2026-12-18"
     },
     {
       "ticker": "TPIPP",
@@ -60,7 +62,8 @@
       "tp": 1.05,
       "shares": 26000,
       "ssf_contracts": 26,
-      "last_close": 1.36
+      "last_close": 1.36,
+      "last_update": "2026-12-18"
     },
     {
       "ticker": "BLA",
@@ -68,11 +71,12 @@
       "entry_date": "2026-12-17",
       "entry": 20.5,
       "init_sl": 21.63,
-      "sl": 21.63,
+      "sl": 21.45,
       "tp": 17.1,
       "shares": 3800,
       "ssf_contracts": 4,
-      "last_close": 20.5
+      "last_close": 20.3,
+      "last_update": "2026-12-18"
     },
     {
       "ticker": "PTG",
@@ -84,7 +88,7 @@
       "tp": 5.76,
       "shares": 11000,
       "ssf_contracts": 11,
-      "last_close": 6.9,
+      "last_close": 7.0,
       "last_update": "2026-12-17"
     },
     {
@@ -97,7 +101,7 @@
       "tp": 3.23,
       "shares": 6100,
       "ssf_contracts": 6,
-      "last_close": 4.36,
+      "last_close": 4.38,
       "last_update": "2026-12-17"
     }
   ],
