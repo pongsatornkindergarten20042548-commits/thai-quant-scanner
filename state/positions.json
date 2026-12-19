@@ -19,12 +19,12 @@
       "entry_date": "2026-12-17",
       "entry": 9.9,
       "init_sl": 9.56,
-      "sl": 9.708,
+      "sl": 9.7166,
       "tp": 10.93,
       "shares": 12700,
       "ssf_contracts": 13,
       "last_close": 10.1,
-      "last_update": "2026-12-18"
+      "last_update": "2026-12-19"
     },
     {
       "ticker": "AAV",
@@ -50,7 +50,7 @@
       "shares": 32900,
       "ssf_contracts": 33,
       "last_close": 1.39,
-      "last_update": "2026-12-18"
+      "last_update": "2026-12-19"
     },
     {
       "ticker": "TPIPP",
@@ -63,7 +63,7 @@
       "shares": 26000,
       "ssf_contracts": 26,
       "last_close": 1.36,
-      "last_update": "2026-12-18"
+      "last_update": "2026-12-19"
     },
     {
       "ticker": "BLA",
