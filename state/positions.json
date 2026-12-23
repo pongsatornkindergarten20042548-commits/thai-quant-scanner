@@ -10,7 +10,7 @@
       "tp": 2.64,
       "shares": 16700,
       "ssf_contracts": 17,
-      "last_close": 3.22,
+      "last_close": 3.26,
       "last_update": "2026-12-22"
     },
     {
@@ -23,7 +23,7 @@
       "tp": 10.93,
       "shares": 12700,
       "ssf_contracts": 13,
-      "last_close": 9.92,
+      "last_close": 9.96,
       "last_update": "2026-12-21"
     },
     {
@@ -45,12 +45,12 @@
       "entry_date": "2026-12-17",
       "entry": 1.39,
       "init_sl": 1.49,
-      "sl": 1.4643,
+      "sl": 1.4618,
       "tp": 1.1,
       "shares": 32900,
       "ssf_contracts": 33,
       "last_close": 1.37,
-      "last_update": "2026-12-22"
+      "last_update": "2026-12-23"
     },
     {
       "ticker": "TPIPP",
@@ -62,7 +62,7 @@
       "tp": 1.05,
       "shares": 26000,
       "ssf_contracts": 26,
-      "last_close": 1.37,
+      "last_close": 1.38,
       "last_update": "2026-12-21"
     },
     {
@@ -75,7 +75,7 @@
       "tp": 17.1,
       "shares": 3800,
       "ssf_contracts": 4,
-      "last_close": 20.55,
+      "last_close": 20.9,
       "last_update": "2026-12-18"
     },
     {
@@ -101,7 +101,7 @@
       "tp": 3.23,
       "shares": 6100,
       "ssf_contracts": 6,
-      "last_close": 4.38,
+      "last_close": 4.4,
       "last_update": "2026-12-22"
     }
   ],
