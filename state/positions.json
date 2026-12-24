@@ -6,12 +6,12 @@
       "entry_date": "2026-12-16",
       "entry": 3.28,
       "init_sl": 3.49,
-      "sl": 3.4388,
+      "sl": 3.4178,
       "tp": 2.64,
       "shares": 16700,
       "ssf_contracts": 17,
-      "last_close": 3.26,
-      "last_update": "2026-12-22"
+      "last_close": 3.2,
+      "last_update": "2026-12-24"
     },
     {
       "ticker": "TTW",
@@ -23,7 +23,7 @@
       "tp": 10.93,
       "shares": 12700,
       "ssf_contracts": 13,
-      "last_close": 9.96,
+      "last_close": 9.98,
       "last_update": "2026-12-21"
     },
     {
@@ -32,12 +32,12 @@
       "entry_date": "2026-12-17",
       "entry": 0.58,
       "init_sl": 0.68,
-      "sl": 0.6631,
+      "sl": 0.6624,
       "tp": 0.27,
       "shares": 14200,
       "ssf_contracts": 14,
       "last_close": 0.57,
-      "last_update": "2026-12-18"
+      "last_update": "2026-12-24"
     },
     {
       "ticker": "ORI",
@@ -49,7 +49,7 @@
       "tp": 1.1,
       "shares": 32900,
       "ssf_contracts": 33,
-      "last_close": 1.37,
+      "last_close": 1.38,
       "last_update": "2026-12-23"
     },
     {
@@ -75,7 +75,7 @@
       "tp": 17.1,
       "shares": 3800,
       "ssf_contracts": 4,
-      "last_close": 20.9,
+      "last_close": 20.85,
       "last_update": "2026-12-18"
     },
     {
@@ -84,12 +84,12 @@
       "entry_date": "2026-12-17",
       "entry": 6.9,
       "init_sl": 7.28,
-      "sl": 7.2799,
+      "sl": 7.2486,
       "tp": 5.76,
       "shares": 11000,
       "ssf_contracts": 11,
-      "last_close": 6.92,
-      "last_update": "2026-12-17"
+      "last_close": 6.9,
+      "last_update": "2026-12-24"
     },
     {
       "ticker": "WHA",
@@ -97,12 +97,12 @@
       "entry_date": "2026-12-17",
       "entry": 4.36,
       "init_sl": 4.74,
-      "sl": 4.7301,
+      "sl": 4.7106,
       "tp": 3.23,
       "shares": 6100,
       "ssf_contracts": 6,
-      "last_close": 4.4,
-      "last_update": "2026-12-22"
+      "last_close": 4.38,
+      "last_update": "2026-12-24"
     }
   ],
   "closed_positions": []
