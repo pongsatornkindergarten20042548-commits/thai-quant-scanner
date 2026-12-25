@@ -6,12 +6,12 @@
       "entry_date": "2026-12-16",
       "entry": 3.28,
       "init_sl": 3.49,
-      "sl": 3.4178,
+      "sl": 3.3908,
       "tp": 2.64,
       "shares": 16700,
       "ssf_contracts": 17,
-      "last_close": 3.2,
-      "last_update": "2026-12-24"
+      "last_close": 3.18,
+      "last_update": "2026-12-25"
     },
     {
       "ticker": "TTW",
@@ -23,7 +23,7 @@
       "tp": 10.93,
       "shares": 12700,
       "ssf_contracts": 13,
-      "last_close": 9.98,
+      "last_close": 10.0,
       "last_update": "2026-12-21"
     },
     {
@@ -32,12 +32,12 @@
       "entry_date": "2026-12-17",
       "entry": 0.58,
       "init_sl": 0.68,
-      "sl": 0.6624,
+      "sl": 0.6601,
       "tp": 0.27,
       "shares": 14200,
       "ssf_contracts": 14,
       "last_close": 0.57,
-      "last_update": "2026-12-24"
+      "last_update": "2026-12-25"
     },
     {
       "ticker": "ORI",
@@ -49,7 +49,7 @@
       "tp": 1.1,
       "shares": 32900,
       "ssf_contracts": 33,
-      "last_close": 1.38,
+      "last_close": 1.39,
       "last_update": "2026-12-23"
     },
     {
@@ -62,7 +62,7 @@
       "tp": 1.05,
       "shares": 26000,
       "ssf_contracts": 26,
-      "last_close": 1.38,
+      "last_close": 1.4,
       "last_update": "2026-12-21"
     },
     {
@@ -75,7 +75,7 @@
       "tp": 17.1,
       "shares": 3800,
       "ssf_contracts": 4,
-      "last_close": 20.85,
+      "last_close": 20.9,
       "last_update": "2026-12-18"
     },
     {
@@ -88,7 +88,7 @@
       "tp": 5.76,
       "shares": 11000,
       "ssf_contracts": 11,
-      "last_close": 6.9,
+      "last_close": 6.92,
       "last_update": "2026-12-24"
     },
     {
@@ -101,7 +101,7 @@
       "tp": 3.23,
       "shares": 6100,
       "ssf_contracts": 6,
-      "last_close": 4.38,
+      "last_close": 4.42,
       "last_update": "2026-12-24"
     }
   ],
